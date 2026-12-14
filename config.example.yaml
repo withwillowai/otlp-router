@@ -59,8 +59,9 @@ targets:
     enabled: true
     willow:
       org: acme
-      region: us   # us, eu (acme.eu.withwillow.ai), or custom with connectUrl
+      region: us   # us, eu (acme.eu.withwillow.ai), custom with connectUrl, or gateway with gatewayUrl
       # connectUrl: https://willow.acme.internal   # on-prem or custom domain
+      # gatewayUrl: http://willow-gateway.willow.svc:3000   # internal Willow gateway
       token: "${env:WILLOW_OTLP_TOKEN}"
     filters:
       - type: drop_log_events

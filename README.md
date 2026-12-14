@@ -60,7 +60,8 @@ helm upgrade --install otlp-router oci://ghcr.io/withwillowai/charts/otlp-router
 
 If your Willow org is in the EU region (`acme.eu.withwillow.ai`), add `--set willow.region=eu`. For on-prem Willow or
 a custom domain, use `--set willow.region=custom --set willow.connectUrl=https://willow.acme.internal` instead of
-`willow.org`.
+`willow.org`. To send to an internal Willow gateway inside your network, use
+`--set willow.region=gateway --set willow.gatewayUrl=http://willow-gateway.willow.svc:3000`.
 
 Everything the chart accepts is documented in [`charts/otlp-router/values.yaml`](charts/otlp-router/values.yaml).
 
@@ -93,8 +94,9 @@ To send to Willow as well, add:
 | `OTLP_ROUTER_INGEST_TOKENS`       | Comma-separated ingest tokens, accepted alongside those created in the UI     |
 | `OTLP_ROUTER_PUBLIC_URL`          | The address agents use, shown in the UI's setup snippets                      |
 | `OTLP_ROUTER_WILLOW_ORG`          | Adds a Willow target for this org on first start, with the privacy filters    |
-| `OTLP_ROUTER_WILLOW_REGION`       | `us` (default), `eu`, or `custom`                                             |
+| `OTLP_ROUTER_WILLOW_REGION`       | `us` (default), `eu`, `custom`, or `gateway`                                  |
 | `OTLP_ROUTER_WILLOW_CONNECT_URL`  | On-prem or custom-domain Willow; implies `custom` when no org is set          |
+| `OTLP_ROUTER_WILLOW_GATEWAY_URL`  | Internal Willow gateway; implies `gateway` when no org or connect URL is set  |
 | `WILLOW_OTLP_TOKEN`               | Your org's Willow OTLP token, required with the Willow variables above        |
 | `OTLP_ROUTER_PEERS`               | Only for several replicas: `host:port` resolving to all of them, e.g. a Compose service name with `:8080`. The UI then adds up their stats. Needs the same `OTLP_ROUTER_SESSION_SECRET` on every replica |
 | `OTLP_ROUTER_DISABLE_LIVE`        | `true` hides the UI's Live page of recent requests and keeps none in memory   |

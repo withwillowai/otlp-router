@@ -49,12 +49,15 @@ willow:
   enabled: false
   org: ""
   # Where your Willow org lives: us ({org}.withwillow.ai), eu
-  # ({org}.eu.withwillow.ai), or custom for on-prem or a custom domain, set in
-  # connectUrl.
+  # ({org}.eu.withwillow.ai), custom for on-prem or a custom domain, set in
+  # connectUrl, or gateway for an internal Willow gateway, set in gatewayUrl.
   region: us
   # Your Willow connect URL when region is custom, e.g.
   # https://willow.acme.internal. org is not needed then.
   connectUrl: ""
+  # Your internal Willow gateway when region is gateway, e.g.
+  # http://willow-gateway.willow.svc:3000. org is not needed then.
+  gatewayUrl: ""
   # Your org's Willow OTLP token. Ignored when auth.existingSecret is set
   # (put it under willow-token there).
   token: ""

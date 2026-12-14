@@ -43,20 +43,22 @@ export interface Target {
   willow?: WillowSettings
 }
 
-export type WillowRegion = "us" | "eu" | "custom"
+export type WillowRegion = "us" | "eu" | "custom" | "gateway"
 
 export interface WillowSettings {
   org?: string
   token: string
   region?: WillowRegion
   connectUrl?: string
+  gatewayUrl?: string
   baseUrl?: string
 }
 
 export const WILLOW_REGIONS: { value: WillowRegion; label: string; apex?: string }[] = [
   { value: "us", label: "US", apex: "withwillow.ai" },
   { value: "eu", label: "EU", apex: "eu.withwillow.ai" },
-  { value: "custom", label: "Custom (on-prem)" }
+  { value: "custom", label: "Custom (on-prem)" },
+  { value: "gateway", label: "Internal gateway" }
 ]
 
 export function willowEndpoint(w?: WillowSettings): string {
@@ -64,6 +66,10 @@ export function willowEndpoint(w?: WillowSettings): string {
   if (w?.region === "custom") {
     const base = (w.connectUrl ?? "").trim().replace(/(\/otlp(\/v1(\/(traces|metrics|logs))?)?)?\/*$/, "")
     return `${base || "<connect-url>"}/otlp`
+  }
+  if (w?.region === "gateway") {
+    const base = (w.gatewayUrl ?? "").trim().replace(/(\/otlp(\/v1(\/(traces|metrics|logs))?)?)?\/*$/, "")
+    return `${base || "<gateway-url>"}/otlp`
   }
   const region = WILLOW_REGIONS.find((r) => r.value === w?.region && r.apex) ?? WILLOW_REGIONS[0]
   return `https://${w?.org || "<org>"}.${region.apex}/otlp`

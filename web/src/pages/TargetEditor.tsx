@@ -196,6 +196,15 @@ export default function TargetEditor({ initial, onClose }: { initial: Target; on
                         onChange={(e) => patch({ willow: { ...t.willow!, connectUrl: e.target.value } })}
                       />
                     </Field>
+                  ) : t.willow?.region === "gateway" ? (
+                    <Field label="Gateway URL">
+                      <input
+                        className="input font-mono"
+                        value={t.willow?.gatewayUrl ?? ""}
+                        placeholder="http://willow-gateway.willow.svc:3000"
+                        onChange={(e) => patch({ willow: { ...t.willow!, gatewayUrl: e.target.value } })}
+                      />
+                    </Field>
                   ) : (
                     <Field label="Willow org">
                       <input
@@ -236,6 +245,7 @@ export default function TargetEditor({ initial, onClose }: { initial: Target; on
                   </span>{" "}
                   as OTLP/JSON, authenticated with your org's Willow OTLP token.
                   {t.willow?.region === "custom" && " Use the URL your users open Willow's portal at, on-prem or on a custom domain."}
+                  {t.willow?.region === "gateway" && " Use the address of your internal Willow gateway, reachable from the router, e.g. its in-cluster service URL."}
                 </p>
               </>
             ) : (
