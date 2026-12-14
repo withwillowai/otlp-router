@@ -48,11 +48,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $targets := list }}
 {{- if .Values.willow.enabled }}
 {{- $region := .Values.willow.region | default "us" }}
-{{- if not (has $region (list "us" "eu" "custom")) }}{{ fail "willow.region must be us, eu or custom" }}{{ end }}
+{{- if not (has $region (list "us" "eu" "custom" "gateway")) }}{{ fail "willow.region must be us, eu, custom or gateway" }}{{ end }}
 {{- $w := dict "region" $region "token" "${env:WILLOW_OTLP_TOKEN}" }}
 {{- if eq $region "custom" }}
 {{- if not .Values.willow.connectUrl }}{{ fail "willow.connectUrl is required when willow.region is custom" }}{{ end }}
 {{- $_ := set $w "connectUrl" .Values.willow.connectUrl }}
+{{- else if eq $region "gateway" }}
+{{- if not .Values.willow.gatewayUrl }}{{ fail "willow.gatewayUrl is required when willow.region is gateway" }}{{ end }}
+{{- $_ := set $w "gatewayUrl" .Values.willow.gatewayUrl }}
 {{- else }}
 {{- if not .Values.willow.org }}{{ fail "willow.org is required when willow.enabled is true" }}{{ end }}
 {{- $_ := set $w "org" .Values.willow.org }}

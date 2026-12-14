@@ -47,7 +47,7 @@ func clearRouterEnv(t *testing.T) {
 		"OTLP_ROUTER_PUBLIC_URL", "OTLP_ROUTER_ADMIN_USERNAME", "OTLP_ROUTER_ADMIN_PASSWORD",
 		"OTLP_ROUTER_ADMIN_PASSWORD_HASH", "OTLP_ROUTER_SESSION_SECRET", "OTLP_ROUTER_INGEST_TOKENS",
 		"OTLP_ROUTER_STORE", "OTLP_ROUTER_STORE_PATH", "OTLP_ROUTER_WILLOW_ORG",
-		"OTLP_ROUTER_WILLOW_REGION", "OTLP_ROUTER_WILLOW_CONNECT_URL", "WILLOW_OTLP_TOKEN",
+		"OTLP_ROUTER_WILLOW_REGION", "OTLP_ROUTER_WILLOW_CONNECT_URL", "OTLP_ROUTER_WILLOW_GATEWAY_URL", "WILLOW_OTLP_TOKEN",
 		"OTLP_ROUTER_PEERS", "OTLP_ROUTER_DISABLE_LIVE", "OTLP_ROUTER_LIVE_CONTENT",
 	} {
 		t.Setenv(name, "")
@@ -210,6 +210,20 @@ func TestWillowTargetFromEnv(t *testing.T) {
 	if got := out[0].ResolvedEndpoint(); got != "https://willow.acme.internal/otlp" {
 		t.Fatalf("a connect URL alone should mean the custom region: %s", got)
 	}
+
+	t.Setenv("OTLP_ROUTER_WILLOW_CONNECT_URL", "")
+	t.Setenv("OTLP_ROUTER_WILLOW_GATEWAY_URL", "http://willow-gateway.willow.svc:3000/")
+	cfg, err = Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err = NormalizeTargets(cfg.Targets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := out[0].ResolvedEndpoint(); got != "http://willow-gateway.willow.svc:3000/otlp" || out[0].Willow.Region != "gateway" {
+		t.Fatalf("a gateway URL alone should mean the gateway region: %s (%s)", got, out[0].Willow.Region)
+	}
 }
 
 func TestNormalizeTargets(t *testing.T) {
@@ -220,6 +234,7 @@ func TestNormalizeTargets(t *testing.T) {
 		{Name: "W onprem", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "custom", ConnectURL: " https://willow.acme.internal/otlp/v1/logs/ "}},
 		{Name: "W prefix", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "custom", ConnectURL: "http://10.0.0.5:3000/willow"}},
 		{Name: "W switched", Type: TypeWillow, Willow: &WillowSettings{Org: "acme", Token: "t", Region: "us", ConnectURL: "https://stale"}},
+		{Name: "W gateway", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "gateway", GatewayURL: " http://willow-gateway.willow.svc:3000/otlp/v1/logs/ ", ConnectURL: "https://stale"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -234,13 +249,16 @@ func TestNormalizeTargets(t *testing.T) {
 	if eu := out[2]; eu.ResolvedEndpoint() != "https://acme.eu.withwillow.ai/otlp" || eu.Willow.Region != "eu" {
 		t.Fatalf("willow eu target: %+v -> %s", eu.Willow, eu.ResolvedEndpoint())
 	}
-	for i, want := range map[int]string{3: "https://willow.acme.internal/otlp", 4: "http://10.0.0.5:3000/willow/otlp", 5: "https://acme.withwillow.ai/otlp"} {
+	for i, want := range map[int]string{3: "https://willow.acme.internal/otlp", 4: "http://10.0.0.5:3000/willow/otlp", 5: "https://acme.withwillow.ai/otlp", 6: "http://willow-gateway.willow.svc:3000/otlp"} {
 		if got := out[i].ResolvedEndpoint(); got != want {
 			t.Errorf("%s: got %s, want %s", out[i].Name, got, want)
 		}
 	}
 	if out[5].Willow.ConnectURL != "" {
 		t.Error("a hosted region must not keep a stale connectUrl")
+	}
+	if out[6].Willow.ConnectURL != "" {
+		t.Error("the gateway region must not keep a stale connectUrl")
 	}
 
 	bad := [][]Target{
@@ -253,6 +271,8 @@ func TestNormalizeTargets(t *testing.T) {
 		{{Name: "a", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "custom"}}},
 		{{Name: "a", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "custom", ConnectURL: "willow.acme.internal"}}},
 		{{Name: "a", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "custom", ConnectURL: "https://u:p@willow.acme.internal"}}},
+		{{Name: "a", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "gateway"}}},
+		{{Name: "a", Type: TypeWillow, Willow: &WillowSettings{Token: "t", Region: "gateway", GatewayURL: "willow-gateway"}}},
 		{{Name: "a", Type: TypeOTLPHTTP, Endpoint: "x"}, {Name: "A", Type: TypeOTLPHTTP, Endpoint: "y"}},
 	}
 	for i, ts := range bad {

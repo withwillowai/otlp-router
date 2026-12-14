@@ -135,20 +135,25 @@ type WillowSettings struct {
 	Org string `yaml:"org,omitempty" json:"org,omitempty"`
 	// Token is the org's OTLP token ("<org>:<signature>").
 	Token string `yaml:"token" json:"token"`
-	// Region is where the org lives: us (default), eu, or custom for an
-	// on-prem or custom-domain Willow reached at ConnectURL.
+	// Region is where the org lives: us (default), eu, custom for an
+	// on-prem or custom-domain Willow reached at ConnectURL, or gateway for
+	// an internal Willow gateway reached at GatewayURL.
 	Region string `yaml:"region,omitempty" json:"region,omitempty"`
 	// ConnectURL is the org's Willow connect URL, e.g.
 	// https://willow.acme.internal. Required when Region is custom.
 	ConnectURL string `yaml:"connectUrl,omitempty" json:"connectUrl,omitempty"`
+	// GatewayURL is the internal Willow gateway, e.g.
+	// http://willow-gateway.willow.svc:3000. Required when Region is gateway.
+	GatewayURL string `yaml:"gatewayUrl,omitempty" json:"gatewayUrl,omitempty"`
 	// BaseURL overrides the OTLP base URL entirely, including the /otlp path.
 	BaseURL string `yaml:"baseUrl,omitempty" json:"baseUrl,omitempty"`
 }
 
 const (
-	WillowRegionUS     = "us"
-	WillowRegionEU     = "eu"
-	WillowRegionCustom = "custom"
+	WillowRegionUS      = "us"
+	WillowRegionEU      = "eu"
+	WillowRegionCustom  = "custom"
+	WillowRegionGateway = "gateway"
 )
 
 var willowApex = map[string]string{
@@ -237,15 +242,19 @@ func (c *Config) applyEnv() error {
 
 	org := strings.TrimSpace(os.Getenv("OTLP_ROUTER_WILLOW_ORG"))
 	connectURL := strings.TrimSpace(os.Getenv("OTLP_ROUTER_WILLOW_CONNECT_URL"))
-	if len(c.Targets) > 0 || (org == "" && connectURL == "") {
+	gatewayURL := strings.TrimSpace(os.Getenv("OTLP_ROUTER_WILLOW_GATEWAY_URL"))
+	if len(c.Targets) > 0 || (org == "" && connectURL == "" && gatewayURL == "") {
 		return nil
 	}
 	if os.Getenv("WILLOW_OTLP_TOKEN") == "" {
-		return fmt.Errorf("WILLOW_OTLP_TOKEN is required with OTLP_ROUTER_WILLOW_ORG or OTLP_ROUTER_WILLOW_CONNECT_URL")
+		return fmt.Errorf("WILLOW_OTLP_TOKEN is required with OTLP_ROUTER_WILLOW_ORG, OTLP_ROUTER_WILLOW_CONNECT_URL or OTLP_ROUTER_WILLOW_GATEWAY_URL")
 	}
 	region := os.Getenv("OTLP_ROUTER_WILLOW_REGION")
 	if region == "" && org == "" {
 		region = WillowRegionCustom
+		if connectURL == "" {
+			region = WillowRegionGateway
+		}
 	}
 	c.Targets = []Target{{
 		Name:    "Willow",
@@ -255,6 +264,7 @@ func (c *Config) applyEnv() error {
 			Org:        org,
 			Region:     region,
 			ConnectURL: connectURL,
+			GatewayURL: gatewayURL,
 			// A reference, so the store keeps the variable name, not the token.
 			Token: "${env:WILLOW_OTLP_TOKEN}",
 		},
@@ -382,6 +392,7 @@ func NormalizeTargets(in []Target) ([]Target, error) {
 			switch _, hosted := willowApex[w.Region]; {
 			case hosted:
 				w.ConnectURL = ""
+				w.GatewayURL = ""
 				if w.Org == "" && w.BaseURL == "" {
 					return nil, fmt.Errorf("target %q: willow.org is required", t.Name)
 				}
@@ -391,8 +402,16 @@ func NormalizeTargets(in []Target) ([]Target, error) {
 					return nil, fmt.Errorf("target %q: willow.connectUrl: %w", t.Name, err)
 				}
 				w.ConnectURL = u
+				w.GatewayURL = ""
+			case w.Region == WillowRegionGateway:
+				u, err := normalizeBaseURL(w.GatewayURL, "the gateway region", "http://willow-gateway.willow.svc:3000")
+				if err != nil {
+					return nil, fmt.Errorf("target %q: willow.gatewayUrl: %w", t.Name, err)
+				}
+				w.GatewayURL = u
+				w.ConnectURL = ""
 			default:
-				return nil, fmt.Errorf("target %q: willow.region must be us, eu or custom", t.Name)
+				return nil, fmt.Errorf("target %q: willow.region must be us, eu, custom or gateway", t.Name)
 			}
 			t.Willow = &w
 			t.Encoding = "json"
@@ -422,13 +441,19 @@ var otlpSuffix = regexp.MustCompile(`(/otlp(/v1(/(traces|metrics|logs))?)?)?/*$`
 // normalizeConnectURL accepts the connect URL as an admin would copy it,
 // with or without a trailing /otlp or signal path.
 func normalizeConnectURL(raw string) (string, error) {
+	return normalizeBaseURL(raw, "the custom region", "https://willow.acme.internal")
+}
+
+// normalizeBaseURL validates an http(s) base URL and strips a trailing /otlp
+// or signal path. what and example only shape the error messages.
+func normalizeBaseURL(raw, what, example string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return "", fmt.Errorf("required for the custom region, e.g. https://willow.acme.internal")
+		return "", fmt.Errorf("required for %s, e.g. %s", what, example)
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-		return "", fmt.Errorf("must be an http(s) URL such as https://willow.acme.internal")
+		return "", fmt.Errorf("must be an http(s) URL such as %s", example)
 	}
 	if u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 		return "", fmt.Errorf("must not include credentials, a query or a fragment")
@@ -452,6 +477,9 @@ func WillowEndpoint(w *WillowSettings) string {
 	}
 	if w.Region == WillowRegionCustom {
 		return w.ConnectURL + "/otlp"
+	}
+	if w.Region == WillowRegionGateway {
+		return w.GatewayURL + "/otlp"
 	}
 	apex, ok := willowApex[w.Region]
 	if !ok {
